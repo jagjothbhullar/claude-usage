@@ -1,0 +1,9 @@
+{
+  "name": "claude-usage",
+  "version": "1.0.0",
+  "description": "Claude Code usage dashboard",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  }
+}

@@ -1,0 +1,609 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Claude Meter</title>
+<style>
+  :root {
+    --bg: #0a0c10;
+    --surface: #141720;
+    --surface2: #1c2030;
+    --border: #252a3a;
+    --text: #e4e4e7;
+    --text2: #8890a4;
+    --text3: #555c70;
+    --accent: #c4956a;
+    --accent2: #d4a574;
+    --blue: #4d94ff;
+    --green: #3ecf8e;
+    --purple: #8b7cf6;
+    --red: #ef5350;
+    --yellow: #fbbf24;
+    --orange: #fb923c;
+    --meter-low: #3ecf8e;
+    --meter-mid: #fbbf24;
+    --meter-high: #fb923c;
+    --meter-crit: #ef5350;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  .header {
+    padding: 20px 32px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  .header-left { display: flex; align-items: center; gap: 12px; }
+  .header h1 { font-size: 18px; font-weight: 600; color: var(--text); }
+  .header .meter-icon { font-size: 24px; }
+
+  .view-toggle {
+    display: flex; background: var(--surface); border-radius: 8px;
+    border: 1px solid var(--border); overflow: hidden;
+  }
+  .view-btn {
+    padding: 8px 20px; font-size: 13px; cursor: pointer;
+    color: var(--text2); background: none; border: none;
+    transition: all 0.15s; font-weight: 500;
+  }
+  .view-btn:hover { color: var(--text); }
+  .view-btn.active { background: var(--surface2); color: var(--accent); }
+
+  .container { max-width: 1200px; margin: 0 auto; padding: 32px; }
+
+  /* === METER GAUGE === */
+  .meter-section {
+    display: flex; gap: 32px; margin-bottom: 40px;
+    align-items: stretch;
+  }
+
+  .gauge-card {
+    flex: 0 0 320px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 32px;
+    display: flex; flex-direction: column; align-items: center;
+    position: relative;
+  }
+
+  .gauge-label {
+    font-size: 13px; color: var(--text2);
+    text-transform: uppercase; letter-spacing: 1px;
+    margin-bottom: 24px;
+  }
+
+  .gauge-svg { width: 240px; height: 140px; }
+
+  .gauge-reading {
+    font-size: 42px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    margin-top: 8px; line-height: 1;
+  }
+
+  .gauge-sub {
+    font-size: 13px; color: var(--text2); margin-top: 6px;
+  }
+
+  .gauge-period {
+    font-size: 12px; color: var(--text3); margin-top: 4px;
+  }
+
+  /* === BREAKDOWN PANEL === */
+  .breakdown-card {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 28px;
+  }
+
+  .breakdown-title {
+    font-size: 14px; font-weight: 600; margin-bottom: 20px;
+    color: var(--text);
+  }
+
+  .breakdown-row {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 0;
+    border-bottom: 1px solid var(--border);
+  }
+  .breakdown-row:last-child { border-bottom: none; }
+
+  .breakdown-color {
+    width: 4px; height: 32px; border-radius: 2px; flex-shrink: 0;
+  }
+
+  .breakdown-info { flex: 1; min-width: 0; }
+  .breakdown-name {
+    font-size: 13px; font-weight: 500;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .breakdown-detail { font-size: 11px; color: var(--text2); margin-top: 2px; }
+
+  .breakdown-right { text-align: right; flex-shrink: 0; }
+  .breakdown-tokens { font-size: 14px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .breakdown-pct { font-size: 11px; color: var(--text2); }
+
+  .breakdown-bar-track {
+    width: 80px; height: 6px; background: var(--surface2);
+    border-radius: 3px; overflow: hidden; flex-shrink: 0;
+  }
+  .breakdown-bar-fill {
+    height: 100%; border-radius: 3px; transition: width 0.3s;
+  }
+
+  /* === USAGE ROWS (like utility bill line items) === */
+  .usage-table {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    overflow: hidden;
+    margin-bottom: 24px;
+  }
+
+  .usage-table-header {
+    display: flex; padding: 14px 24px; background: var(--surface2);
+    font-size: 11px; color: var(--text2);
+    text-transform: uppercase; letter-spacing: 0.5px;
+    cursor: pointer; user-select: none;
+  }
+
+  .usage-table-header > div:hover { color: var(--text); }
+
+  .usage-row {
+    display: flex; padding: 12px 24px; align-items: center;
+    border-top: 1px solid var(--border);
+    transition: background 0.1s;
+  }
+  .usage-row:hover { background: rgba(255,255,255,0.015); }
+
+  .col-date { width: 100px; flex-shrink: 0; }
+  .col-project { width: 140px; flex-shrink: 0; }
+  .col-prompt { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .col-model { width: 100px; flex-shrink: 0; }
+  .col-msgs { width: 60px; flex-shrink: 0; text-align: right; }
+  .col-tokens { width: 90px; flex-shrink: 0; text-align: right; font-weight: 600; }
+  .col-pct { width: 100px; flex-shrink: 0; }
+
+  .mini-meter {
+    display: flex; align-items: center; gap: 6px;
+  }
+  .mini-meter-track {
+    flex: 1; height: 4px; background: var(--surface2);
+    border-radius: 2px; overflow: hidden;
+  }
+  .mini-meter-fill { height: 100%; border-radius: 2px; }
+  .mini-meter-text { font-size: 11px; color: var(--text2); min-width: 36px; text-align: right; }
+
+  .project-tag {
+    background: var(--surface2); padding: 2px 8px; border-radius: 4px;
+    font-size: 11px; font-family: monospace; color: var(--accent2);
+  }
+  .model-tag { font-family: monospace; font-size: 11px; color: var(--purple); }
+
+  .prompt-text { font-size: 12px; color: var(--text2); }
+
+  /* === STAT PILLS === */
+  .stat-row {
+    display: flex; gap: 12px; margin-bottom: 32px; flex-wrap: wrap;
+  }
+  .stat-pill {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 20px;
+    display: flex; flex-direction: column; gap: 2px; min-width: 140px;
+  }
+  .stat-pill-label { font-size: 11px; color: var(--text2); text-transform: uppercase; letter-spacing: 0.5px; }
+  .stat-pill-value { font-size: 20px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat-pill-sub { font-size: 11px; color: var(--text3); }
+
+  .section-title {
+    font-size: 14px; font-weight: 600; margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+
+  .filter-row {
+    display: flex; gap: 12px; margin-bottom: 16px; align-items: center;
+  }
+  .filter-row select {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; padding: 6px 12px;
+    color: var(--text); font-size: 13px;
+  }
+
+  /* Colors for projects */
+  .pc0 { background: #4d94ff; } .pc1 { background: #3ecf8e; }
+  .pc2 { background: #8b7cf6; } .pc3 { background: #fb923c; }
+  .pc4 { background: #f472b6; } .pc5 { background: #fbbf24; }
+  .pc6 { background: #ef5350; } .pc7 { background: #67e8f9; }
+  .pc8 { background: #a3e635; } .pc9 { background: #c084fc; }
+
+  @media (max-width: 900px) {
+    .meter-section { flex-direction: column; }
+    .gauge-card { flex: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-left">
+    <h1>Claude Meter</h1>
+  </div>
+  <div style="display:flex;align-items:center;gap:12px">
+    <div class="view-toggle">
+      <button class="view-btn active" data-view="day" onclick="setView('day')">Today</button>
+      <button class="view-btn" data-view="week" onclick="setView('week')">This Week</button>
+      <button class="view-btn" data-view="month" onclick="setView('month')">This Month</button>
+      <button class="view-btn" data-view="all" onclick="setView('all')">All Time</button>
+    </div>
+    <button onclick="toggleLimitModal()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:6px 10px;cursor:pointer;color:var(--text2);font-size:16px" title="Set daily limit">&#9881;</button>
+  </div>
+</div>
+
+<div class="container" id="app">
+  <div style="display:flex;align-items:center;justify-content:center;height:300px;color:var(--text2)">Loading meter data...</div>
+</div>
+
+<div class="tooltip" id="tooltip" style="display:none;position:fixed;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:12px;font-size:12px;z-index:100;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,0.4)"></div>
+
+<script>
+const fmt = (n) => {
+  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + 'M';
+  if (n >= 1_000) return (n / 1_000).toFixed(1) + 'K';
+  return n.toLocaleString();
+};
+const fmtFull = (n) => n.toLocaleString();
+const pct = (n, total) => total > 0 ? ((n / total) * 100) : 0;
+
+const PROJECT_COLORS = ['#4d94ff','#3ecf8e','#8b7cf6','#fb923c','#f472b6','#fbbf24','#ef5350','#67e8f9','#a3e635','#c084fc'];
+
+let DATA = null;
+let currentView = 'day';
+
+// Daily token budget — approximation for Claude Max plan.
+// Max uses 5-hour rolling windows; this is a practical daily budget estimate.
+// Adjust via the settings gear if needed.
+let DAILY_LIMIT = parseInt(localStorage.getItem('claudeMeterDailyLimit')) || 125_000_000;
+let showLimitModal = false;
+
+async function loadData() {
+  const res = await fetch('/api/usage');
+  DATA = await res.json();
+  render();
+}
+
+function setView(v) {
+  currentView = v;
+  document.querySelectorAll('.view-btn').forEach(b => b.classList.toggle('active', b.dataset.view === v));
+  render();
+}
+
+function localDate(d) {
+  return d.getFullYear() + '-' +
+    String(d.getMonth() + 1).padStart(2, '0') + '-' +
+    String(d.getDate()).padStart(2, '0');
+}
+
+function getFilteredSessions() {
+  const now = new Date();
+  const today = localDate(now);
+
+  const daysAgo = (n) => {
+    const d = new Date(now);
+    d.setDate(d.getDate() - n);
+    return localDate(d);
+  };
+
+  let sessions = DATA.sessions;
+  let periodLabel = '';
+
+  switch (currentView) {
+    case 'day': {
+      // Try today first, fall back to most recent day with data
+      let dayFilter = today;
+      const todaySessions = sessions.filter(s => s.date === today);
+      if (todaySessions.length === 0 && sessions.length > 0) {
+        const dates = [...new Set(sessions.map(s => s.date))].sort().reverse();
+        dayFilter = dates[0];
+      }
+      sessions = sessions.filter(s => s.date === dayFilter);
+      periodLabel = dayFilter === today ? 'Today (' + today + ')' : dayFilter + ' (most recent)';
+      break;
+    }
+    case 'week': {
+      const weekStart = daysAgo(6);
+      sessions = sessions.filter(s => s.date >= weekStart);
+      periodLabel = weekStart + ' to ' + today;
+      break;
+    }
+    case 'month': {
+      const monthStart = daysAgo(29);
+      sessions = sessions.filter(s => s.date >= monthStart);
+      periodLabel = monthStart + ' to ' + today;
+      break;
+    }
+    case 'all':
+      periodLabel = 'All time';
+      break;
+  }
+
+  return { sessions, periodLabel };
+}
+
+function meterColor(pctVal) {
+  if (pctVal < 25) return 'var(--meter-low)';
+  if (pctVal < 50) return 'var(--meter-mid)';
+  if (pctVal < 75) return 'var(--meter-high)';
+  return 'var(--meter-crit)';
+}
+
+function shortModel(m) {
+  return m.replace('claude-', '').replace(/-202\d{5}$/, '');
+}
+
+function esc(s) {
+  return s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function render() {
+  const app = document.getElementById('app');
+  const { sessions, periodLabel } = getFilteredSessions();
+  const allTotal = DATA.totals.totalTokens;
+
+  // Compute period totals
+  const totals = {
+    inputTokens: 0, outputTokens: 0,
+    cacheReadTokens: 0, cacheCreateTokens: 0,
+    totalTokens: 0, messageCount: 0, toolCalls: 0, sessions: 0,
+  };
+  for (const s of sessions) {
+    totals.inputTokens += s.inputTokens;
+    totals.outputTokens += s.outputTokens;
+    totals.cacheReadTokens += s.cacheReadTokens;
+    totals.cacheCreateTokens += s.cacheCreateTokens;
+    totals.totalTokens += s.totalTokens;
+    totals.messageCount += s.messageCount;
+    totals.toolCalls += s.toolCalls;
+    totals.sessions++;
+  }
+
+  // By project
+  const projMap = {};
+  for (const s of sessions) {
+    if (!projMap[s.project]) projMap[s.project] = { project: s.project, totalTokens: 0, sessions: 0, inputTokens: 0, outputTokens: 0 };
+    projMap[s.project].totalTokens += s.totalTokens;
+    projMap[s.project].inputTokens += s.inputTokens;
+    projMap[s.project].outputTokens += s.outputTokens;
+    projMap[s.project].sessions++;
+  }
+  const byProject = Object.values(projMap).sort((a, b) => b.totalTokens - a.totalTokens);
+  const projectColorMap = {};
+  byProject.forEach((p, i) => { projectColorMap[p.project] = PROJECT_COLORS[i % PROJECT_COLORS.length]; });
+
+  // Gauge: tokens as % of daily limit (scaled for period)
+  let gaugeMax, gaugeLabel, gaugeRemain;
+  switch (currentView) {
+    case 'day':
+      gaugeMax = DAILY_LIMIT;
+      gaugeLabel = 'of daily limit';
+      break;
+    case 'week':
+      gaugeMax = DAILY_LIMIT * 7;
+      gaugeLabel = 'of weekly limit';
+      break;
+    case 'month':
+      gaugeMax = DAILY_LIMIT * 30;
+      gaugeLabel = 'of monthly limit';
+      break;
+    default:
+      gaugeMax = allTotal || 1;
+      gaugeLabel = 'all time usage';
+  }
+  const gaugePct = Math.min((totals.totalTokens / gaugeMax) * 100, 100);
+  gaugeRemain = Math.max(0, gaugeMax - totals.totalTokens);
+
+  // Sort sessions by tokens desc
+  const sortedSessions = [...sessions].sort((a, b) => b.totalTokens - a.totalTokens);
+
+  app.innerHTML = `
+    <!-- METER + BREAKDOWN -->
+    <div class="meter-section">
+      <div class="gauge-card">
+        <div class="gauge-label">${currentView === 'day' ? "Today's" : currentView === 'week' ? 'This Week\'s' : currentView === 'month' ? 'This Month\'s' : 'All Time'} Usage</div>
+        <svg class="gauge-svg" viewBox="0 0 240 140">
+          <!-- Background arc -->
+          <path d="M 20 130 A 100 100 0 0 1 220 130" fill="none" stroke="#1c2030" stroke-width="16" stroke-linecap="round"/>
+          <!-- Meter arc -->
+          <path d="M 20 130 A 100 100 0 0 1 220 130" fill="none"
+            stroke="url(#meterGrad)" stroke-width="16" stroke-linecap="round"
+            stroke-dasharray="${3.14 * 100}" stroke-dashoffset="${3.14 * 100 * (1 - gaugePct / 100)}"
+            style="transition: stroke-dashoffset 0.8s ease"/>
+          <!-- Tick marks -->
+          ${[0, 25, 50, 75, 100].map(p => {
+            const angle = Math.PI + (Math.PI * p / 100);
+            const x1 = 120 + 108 * Math.cos(angle);
+            const y1 = 130 + 108 * Math.sin(angle);
+            const x2 = 120 + 96 * Math.cos(angle);
+            const y2 = 130 + 96 * Math.sin(angle);
+            return `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#333" stroke-width="1.5"/>`;
+          }).join('')}
+          <defs>
+            <linearGradient id="meterGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stop-color="var(--meter-low)"/>
+              <stop offset="40%" stop-color="var(--meter-mid)"/>
+              <stop offset="70%" stop-color="var(--meter-high)"/>
+              <stop offset="100%" stop-color="var(--meter-crit)"/>
+            </linearGradient>
+          </defs>
+        </svg>
+        <div class="gauge-reading" style="color:${meterColor(gaugePct)}">${gaugePct.toFixed(1)}%</div>
+        <div class="gauge-sub">${fmt(totals.totalTokens)} of ${fmt(gaugeMax)} ${gaugeLabel}</div>
+        <div class="gauge-period">${periodLabel}</div>
+        ${currentView !== 'all' ? `<div style="margin-top:8px;font-size:12px;color:${gaugePct > 80 ? 'var(--red)' : 'var(--green)'}">${fmt(gaugeRemain)} remaining</div>` : ''}
+      </div>
+
+      <!-- Breakdown by project -->
+      <div class="breakdown-card">
+        <div class="breakdown-title">Usage by Project</div>
+        ${byProject.length === 0 ? '<div style="color:var(--text3);padding:20px 0;font-size:13px">No usage in this period</div>' : ''}
+        ${byProject.slice(0, 10).map((p, i) => {
+          const pctVal = pct(p.totalTokens, totals.totalTokens);
+          const color = projectColorMap[p.project];
+          return `
+          <div class="breakdown-row">
+            <div class="breakdown-color" style="background:${color}"></div>
+            <div class="breakdown-info">
+              <div class="breakdown-name">${p.project}</div>
+              <div class="breakdown-detail">${p.sessions} session${p.sessions !== 1 ? 's' : ''}</div>
+            </div>
+            <div class="breakdown-bar-track">
+              <div class="breakdown-bar-fill" style="width:${pctVal}%;background:${color}"></div>
+            </div>
+            <div class="breakdown-right">
+              <div class="breakdown-tokens">${fmt(p.totalTokens)}</div>
+              <div class="breakdown-pct">${pctVal.toFixed(1)}%</div>
+            </div>
+          </div>
+        `}).join('')}
+      </div>
+    </div>
+
+    <!-- STAT PILLS -->
+    <div class="stat-row">
+      <div class="stat-pill">
+        <div class="stat-pill-label">Sessions</div>
+        <div class="stat-pill-value">${totals.sessions}</div>
+      </div>
+      <div class="stat-pill">
+        <div class="stat-pill-label">Messages</div>
+        <div class="stat-pill-value">${fmtFull(totals.messageCount)}</div>
+      </div>
+      <div class="stat-pill">
+        <div class="stat-pill-label">Tool Calls</div>
+        <div class="stat-pill-value">${fmtFull(totals.toolCalls)}</div>
+      </div>
+      <div class="stat-pill">
+        <div class="stat-pill-label">Input</div>
+        <div class="stat-pill-value">${fmt(totals.inputTokens)}</div>
+        <div class="stat-pill-sub">${pct(totals.inputTokens, totals.totalTokens).toFixed(1)}% of period</div>
+      </div>
+      <div class="stat-pill">
+        <div class="stat-pill-label">Output</div>
+        <div class="stat-pill-value">${fmt(totals.outputTokens)}</div>
+        <div class="stat-pill-sub">${pct(totals.outputTokens, totals.totalTokens).toFixed(1)}% of period</div>
+      </div>
+      <div class="stat-pill">
+        <div class="stat-pill-label">Cache Read</div>
+        <div class="stat-pill-value">${fmt(totals.cacheReadTokens)}</div>
+        <div class="stat-pill-sub">${pct(totals.cacheReadTokens, totals.totalTokens).toFixed(1)}% of period</div>
+      </div>
+      <div class="stat-pill">
+        <div class="stat-pill-label">Cache Create</div>
+        <div class="stat-pill-value">${fmt(totals.cacheCreateTokens)}</div>
+        <div class="stat-pill-sub">${pct(totals.cacheCreateTokens, totals.totalTokens).toFixed(1)}% of period</div>
+      </div>
+    </div>
+
+    <!-- SESSION LINE ITEMS (like a utility bill) -->
+    <div class="section-title">Session Line Items</div>
+    <div class="usage-table">
+      <div class="usage-table-header">
+        <div class="col-date">Date</div>
+        <div class="col-project">Project</div>
+        <div class="col-prompt">What was done</div>
+        <div class="col-model">Model</div>
+        <div class="col-msgs">Msgs</div>
+        <div class="col-tokens">Tokens</div>
+        <div class="col-pct">% Share</div>
+      </div>
+      ${sortedSessions.length === 0 ? '<div class="usage-row" style="color:var(--text3)"><div class="col-prompt">No sessions in this period</div></div>' : ''}
+      ${sortedSessions.slice(0, 50).map(s => {
+        const spct = pct(s.totalTokens, totals.totalTokens);
+        const color = projectColorMap[s.project] || '#555';
+        return `
+        <div class="usage-row">
+          <div class="col-date" style="font-size:12px;color:var(--text2)">${s.date.slice(5)}</div>
+          <div class="col-project"><span class="project-tag" style="border-left:3px solid ${color};padding-left:6px">${s.project}</span></div>
+          <div class="col-prompt"><span class="prompt-text" title="${esc(s.prompt)}">${esc(s.prompt)}</span></div>
+          <div class="col-model"><span class="model-tag">${shortModel(s.model)}</span></div>
+          <div class="col-msgs" style="font-size:12px;color:var(--text2)">${s.messageCount}</div>
+          <div class="col-tokens" style="font-size:13px">${fmt(s.totalTokens)}</div>
+          <div class="col-pct">
+            <div class="mini-meter">
+              <div class="mini-meter-track">
+                <div class="mini-meter-fill" style="width:${Math.min(spct, 100)}%;background:${color}"></div>
+              </div>
+              <span class="mini-meter-text">${spct.toFixed(1)}%</span>
+            </div>
+          </div>
+        </div>
+      `}).join('')}
+      ${sortedSessions.length > 50 ? `<div style="padding:12px 24px;color:var(--text3);font-size:12px">Showing top 50 of ${sortedSessions.length} sessions</div>` : ''}
+    </div>
+  `;
+}
+
+function toggleLimitModal() {
+  showLimitModal = !showLimitModal;
+  let modal = document.getElementById('limitModal');
+  if (showLimitModal) {
+    if (!modal) {
+      modal = document.createElement('div');
+      modal.id = 'limitModal';
+      modal.style.cssText = 'position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.6);display:flex;align-items:center;justify-content:center;z-index:200';
+      modal.innerHTML = `
+        <div style="background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:32px;max-width:400px;width:90%">
+          <h3 style="font-size:16px;margin-bottom:16px">Daily Token Limit</h3>
+          <p style="font-size:13px;color:var(--text2);margin-bottom:16px">Set your estimated daily token budget. Claude Max uses 5-hour rolling windows — this is your practical daily cap estimate.</p>
+          <div style="display:flex;gap:8px;margin-bottom:16px">
+            <input type="number" id="limitInput" value="${DAILY_LIMIT}" style="flex:1;background:var(--surface2);border:1px solid var(--border);border-radius:8px;padding:10px;color:var(--text);font-size:14px">
+          </div>
+          <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
+            <button onclick="setLimit(45000000)" style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:6px 12px;color:var(--text2);cursor:pointer;font-size:12px">Pro (~45M)</button>
+            <button onclick="setLimit(125000000)" style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:6px 12px;color:var(--text2);cursor:pointer;font-size:12px">Max $100 (~125M)</button>
+            <button onclick="setLimit(250000000)" style="background:var(--surface2);border:1px solid var(--border);border-radius:6px;padding:6px 12px;color:var(--text2);cursor:pointer;font-size:12px">Max $200 (~250M)</button>
+          </div>
+          <div style="display:flex;gap:8px;justify-content:flex-end">
+            <button onclick="toggleLimitModal()" style="background:none;border:1px solid var(--border);border-radius:8px;padding:8px 16px;color:var(--text2);cursor:pointer;font-size:13px">Cancel</button>
+            <button onclick="saveLimit()" style="background:var(--accent);border:none;border-radius:8px;padding:8px 16px;color:#000;cursor:pointer;font-size:13px;font-weight:600">Save</button>
+          </div>
+        </div>
+      `;
+      document.body.appendChild(modal);
+    }
+    modal.style.display = 'flex';
+  } else if (modal) {
+    modal.style.display = 'none';
+  }
+}
+
+function setLimit(val) {
+  document.getElementById('limitInput').value = val;
+}
+
+function saveLimit() {
+  const val = parseInt(document.getElementById('limitInput').value);
+  if (val > 0) {
+    DAILY_LIMIT = val;
+    localStorage.setItem('claudeMeterDailyLimit', val);
+    toggleLimitModal();
+    render();
+  }
+}
+
+loadData();
+</script>
+</body>
+</html>
